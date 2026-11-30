@@ -87,10 +87,11 @@ class DatVeTest extends TestCase
     {
         [$suat, $gts1] = $this->taoSuatMau();
 
-        // Khách chưa đăng nhập bấm "Mua vé" -> xem được sơ đồ ghế (HTTP 200)
+        // Khách chưa đăng nhập bấm "Mua vé" -> xem được sơ đồ ghế + Gợi ý ghế đẹp (HTTP 200)
         $res = $this->get(route('datve.chon-ghe', $suat));
         $res->assertOk();
         $res->assertSee('Đăng nhập để giữ ghế');
+        $res->assertSee('Gợi ý ghế đẹp');
 
         // Khách xem được trạng thái ghế realtime qua AJAX
         $this->getJson(route('datve.trang-thai', $suat))
@@ -145,13 +146,50 @@ class DatVeTest extends TestCase
             'ghe_ids' => [$gts1->id],
         ])->assertSessionHasErrors('ghe');
 
-        // 3. Thanh toán MoMo
-        $this->actingAs($user)->post(route('datve.thanh-toan.xac-nhan', $don), [
-            'phuong_thuc' => 'momo',
-        ])->assertRedirect(route('datve.thanh-cong', $don));
+        // 2b. Trang thanh toán hiển thị nút mở Popup QR MBBank 0332949002, VietQR động tự điền tiền & mã đơn
+        $emvco = \App\Services\DatVeService::taoVietQrEmvco(210000, $don->ma_don_hang);
+        $this->assertStringContainsString('5406210000', $emvco);
+        $this->assertStringContainsString($don->ma_don_hang, $emvco);
+        // Kiểm tra hàm CRC16 khớp đúng chuỗi VietQR MBBank 0332949002 gốc (BBC4)
+        $this->assertSame(
+            'BBC4',
+            \App\Services\DatVeService::crc16Ccitt('00020101021238540010A00000072701240006970422011003329490020208QRIBFTTA53037045802VN6304')
+        );
+
+        $this->actingAs($user)->get(route('datve.thanh-toan', $don))
+            ->assertOk()
+            ->assertSee('0332949002')
+            ->assertSee('HUYNH CONG TAO')
+            ->assertSee('Đặt hàng &amp; Hiện mã QR thanh toán', false);
+
+        // 3. Khi SePay API trả về biến động số dư MBBank 0332949002 khớp mã đơn -> Polling từ localhost tự động duyệt đơn & xuất vé
+        \Illuminate\Support\Facades\Http::fake([
+            'https://my.sepay.vn/userapi/transactions/list*' => \Illuminate\Support\Facades\Http::response([
+                'status' => 200,
+                'transactions' => [
+                    [
+                        'id' => '998877',
+                        'bank_brand_name' => 'MBBank',
+                        'account_number' => '0332949002',
+                        'amount_in' => '210000.00',
+                        'transaction_content' => 'MBVCB.123456.'.$don->ma_don_hang.'.CT tu 0332949002 HUYNH CONG TAO',
+                        'reference_number' => 'FT26334998877',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        // Khi trình duyệt gọi API polling /kiem-tra-thanh-toan: hệ thống tự hỏi SePay và trả về da_thanh_toan = true
+        $this->actingAs($user)->getJson(route('datve.kiem-tra-thanh-toan', $don))
+            ->assertOk()
+            ->assertJson([
+                'da_thanh_toan' => true,
+                'redirect_url' => route('datve.thanh-cong', $don),
+            ]);
 
         $don->refresh();
         $this->assertEquals('da_thanh_toan', $don->trang_thai);
+        $this->assertEquals('FT26334998877', $don->thanhToans()->first()->ma_giao_dich);
         $this->assertEquals(2, $don->ves()->count());
         $this->assertEquals('da_ban', $gts1->fresh()->trang_thai);
 
@@ -180,6 +218,7 @@ class DatVeTest extends TestCase
         $this->getJson(route('noi-dung.search', ['q' => 'Trại Giam']))->assertOk()->assertJsonCount(1);
 
         $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->assertSee('Dashboard thống kê');
+        $this->actingAs($admin)->get(route('admin.thong-ke'))->assertOk()->assertSee('Thống kê đặt vé');
         $this->actingAs($admin)->get(route('admin.orders.index'))->assertOk();
         $this->actingAs($admin)->get(route('admin.noidung.index'))->assertOk();
         $this->actingAs($admin)->get(route('admin.dia-diem.index'))->assertOk();

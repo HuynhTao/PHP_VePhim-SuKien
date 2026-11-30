@@ -38,16 +38,16 @@
 .dv-ok{width:64px;height:64px;border-radius:50%;background:var(--green);color:#fff;font-size:34px;display:grid;place-items:center;margin:0 auto 14px}
 @media(max-width:900px){.dv-layout{grid-template-columns:1fr}}
 
-/* ===== M4 v2: giao diện rạp chiếu ===== */
+/* ===== M4 v2: giao diện rạp chiếu (MoMo Cinema Theme) ===== */
 .dv-page{padding:26px 0 70px}
-.dv-hero{border-radius:22px;padding:40px 44px;margin-bottom:26px;color:#fff;background:radial-gradient(ellipse at 92% 0,#f1ad6c66,transparent 55%),linear-gradient(120deg,#0e3a31,#136858 65%,#1f8a74)}
+.dv-hero{border-radius:22px;padding:40px 44px;margin-bottom:26px;color:#fff;background:radial-gradient(ellipse at 92% 0,#ff9f4366,transparent 55%),linear-gradient(120deg,#1b0d33,#6a1152 55%,#d82d8b)}
 .dv-hero h1{color:#fff;font-size:clamp(28px,4vw,44px);margin-bottom:10px}
-.dv-hero p{color:#d8ebe2;margin:0;max-width:560px}
-.dv-hero .eyebrow{color:#f1ad6c}
+.dv-hero p{color:#f7dcec;margin:0;max-width:560px}
+.dv-hero .eyebrow{color:#ffcf70}
 .dv-dates{gap:12px;padding:4px 2px 12px}
 .dv-dates a{min-width:78px;border-radius:14px;padding:12px 10px;transition:.15s;box-shadow:0 2px 6px #0000000d}
 .dv-dates a:hover{transform:translateY(-2px);border-color:var(--green)}
-.dv-dates a.active{background:linear-gradient(135deg,#136858,#1f8a74);box-shadow:0 8px 18px #13685855}
+.dv-dates a.active{background:linear-gradient(135deg,var(--green-dark),var(--green));box-shadow:0 8px 18px #d82d8b44}
 .dv-dates a strong{font-size:18px}
 
 /* thẻ phim */
@@ -89,7 +89,7 @@
 .dv-seat{flex:1 1 0;min-width:34px;max-width:60px;height:48px;border-radius:12px 12px 6px 6px;border-bottom-width:4px;font-size:13px;font-weight:600;transition:transform .12s,box-shadow .12s,background .12s}
 .dv-seat:not(.dang_giu):not(.da_ban):not(.tam_khoa):hover{transform:translateY(-4px);box-shadow:0 8px 14px #0002}
 .dv-seat.vip{background:linear-gradient(180deg,#ffe9a8,#fff0c6)}
-.dv-seat.chon{background:linear-gradient(180deg,#1f8a74,#136858);animation:dvpop .18s ease-out}
+.dv-seat.chon{background:linear-gradient(180deg,var(--green),var(--green-dark));animation:dvpop .18s ease-out}
 .dv-seat.dang_giu{background:repeating-linear-gradient(45deg,#dce4fa,#dce4fa 5px,#c9d4f3 5px,#c9d4f3 10px)}
 .dv-seat.da_ban{background:#ead5d0;color:#b3938d;opacity:.8}
 .dv-seat.cua-toi{outline:3px solid var(--orange)}
@@ -101,12 +101,12 @@
 .dv-summary{position:sticky;top:20px}
 .dv-sumhead{display:flex;gap:14px;align-items:center;margin-bottom:14px}
 .dv-sumhead h3{font-size:18px;margin:0 0 4px}
-.dv-prices{display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#f4f7f2;border-radius:12px;margin-bottom:14px;font-size:14px}
+.dv-prices{display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:var(--mint);border-radius:12px;margin-bottom:14px;font-size:14px}
 .dv-prices strong{float:right}
 .dv-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px;min-height:30px}
 .dv-chip{background:var(--mint);color:var(--green);font-weight:700;padding:4px 12px;border-radius:20px;font-size:13px}
 .dv-totalrow{display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--border);padding-top:14px;margin-bottom:6px}
-.dv-go{padding:16px;font-size:16px;border-radius:12px;background:linear-gradient(120deg,#136858,#1f8a74);box-shadow:0 10px 20px #13685844}
+.dv-go{padding:16px;font-size:16px;border-radius:12px;background:linear-gradient(120deg,var(--green-dark),var(--green));box-shadow:0 10px 20px #d82d8b44}
 .dv-go:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
 
 /* thanh toán */

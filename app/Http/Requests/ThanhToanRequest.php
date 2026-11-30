@@ -15,7 +15,10 @@ class ThanhToanRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['phuong_thuc' => ['required', Rule::in(array_keys(DatVeService::PHUONG_THUC))]];
+        return [
+            'phuong_thuc' => ['required', Rule::in(array_keys(DatVeService::PHUONG_THUC))],
+            'ma_giao_dich' => ['nullable', 'string', 'max:60'],
+        ];
     }
 
     public function messages(): array

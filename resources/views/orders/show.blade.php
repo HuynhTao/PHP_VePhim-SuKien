@@ -59,14 +59,21 @@
                     <button class="btn btn-outline">Hủy đơn</button>
                 </form>
             </div>
-        @elseif($coTheHuy)
-            <form method="POST" action="{{ route('orders.cancel', $donHang) }}"
-                  onsubmit="return confirm('Bạn chắc chắn muốn hủy đơn này và trả lại ghế?')">
-                @csrf
-                <button class="btn btn-danger">Hủy đơn &amp; Hoàn ghế</button>
-            </form>
         @else
-            <p class="muted" style="margin:0;font-size:13.5px">Đơn này không thể hủy (chỉ hủy được trước giờ chiếu tối thiểu 2 giờ).</p>
+            <div class="form-actions" style="margin-top:0;align-items:center">
+                @if($donHang->trang_thai === 'da_thanh_toan')
+                    <a class="btn" href="{{ route('datve.thanh-cong', $donHang) }}">🖨 Xem vé QR &amp; In PDF</a>
+                @endif
+                @if($coTheHuy)
+                    <form method="POST" action="{{ route('orders.cancel', $donHang) }}"
+                          onsubmit="return confirm('Bạn chắc chắn muốn hủy đơn này và trả lại ghế?')">
+                        @csrf
+                        <button class="btn btn-danger">Hủy đơn &amp; Hoàn ghế</button>
+                    </form>
+                @else
+                    <span class="muted" style="font-size:13.5px">Đơn này không thể hủy (chỉ hủy được trước giờ chiếu tối thiểu 2 giờ).</span>
+                @endif
+            </div>
         @endif
     </div>
 </section>

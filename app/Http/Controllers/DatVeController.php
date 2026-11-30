@@ -126,9 +126,113 @@ class DatVeController extends Controller
     public function xacNhan(ThanhToanRequest $request, DonHang $donHang)
     {
         Gate::authorize('pay', $donHang);
-        $this->datVe->thanhToan($donHang, $request->validated('phuong_thuc'));
+        $this->datVe->thanhToan(
+            $donHang,
+            $request->validated('phuong_thuc'),
+            $request->validated('ma_giao_dich')
+        );
 
-        return redirect()->route('datve.thanh-cong', $donHang)->with('success', 'Đặt vé thành công!');
+        return redirect()->route('datve.thanh-cong', $donHang)->with('success', 'Đã xác nhận thanh toán MoMo và phát hành vé điện tử!');
+    }
+
+    /** AJAX Polling mỗi 2 giây từ Popup QR: kiểm tra đơn đã được thanh toán chưa để tự chuyển trang. */
+    public function kiemTraThanhToan(DonHang $donHang)
+    {
+        Gate::authorize('view', $donHang);
+        $this->datVe->nhaGheHetHan();
+        $donHang->refresh();
+
+        // Chủ động hỏi API SePay từ localhost mỗi 2 giây (không cần mở port hay Ngrok)
+        $sepayToken = (string) (config('services.sepay.token') ?: env('SEPAY_API_TOKEN', ''));
+        if ($donHang->trang_thai === 'cho_thanh_toan' && $sepayToken !== '') {
+            $this->tuDongDoiSoatSePay($donHang, $sepayToken);
+            $donHang->refresh();
+        }
+
+        return response()->json([
+            'trang_thai' => $donHang->trang_thai,
+            'da_thanh_toan' => $donHang->trang_thai === 'da_thanh_toan',
+            'redirect_url' => $donHang->trang_thai === 'da_thanh_toan'
+                ? route('datve.thanh-cong', $donHang)
+                : null,
+        ]);
+    }
+
+    /** Chủ động gọi API SePay từ localhost (không cần mở port/Ngrok) để kiểm tra giao dịch MBBank 0332949002 có mã đơn DV... */
+    private function tuDongDoiSoatSePay(DonHang $don, string $token): void
+    {
+        try {
+            $res = \Illuminate\Support\Facades\Http::withToken($token)
+                ->WithoutVerifying()
+                ->timeout(5)
+                ->get('https://my.sepay.vn/userapi/transactions/list', [
+                    'account_number' => config('services.sepay.account_number', '0332949002'),
+                    'limit' => 20,
+                ]);
+            if (! $res->ok()) {
+                return;
+            }
+            $maDonChuan = preg_replace('/[^A-Z0-9]/', '', strtoupper($don->ma_don_hang));
+            foreach ((array) $res->json('transactions', []) as $gd) {
+                $noiDung = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) ($gd['transaction_content'] ?? '')));
+                $tienVao = (float) ($gd['amount_in'] ?? 0);
+                if ($maDonChuan !== '' && str_contains($noiDung, $maDonChuan) && $tienVao >= (float) $don->tong_tien) {
+                    $maGd = (string) ($gd['reference_number'] ?? $gd['id'] ?? 'SEPAY'.now()->format('His'));
+                    $this->datVe->thanhToan($don, 'momo', $maGd);
+                    break;
+                }
+            }
+        } catch (\Throwable) {
+            // Bỏ qua nếu mất kết nối tạm thời
+        }
+    }
+
+    /**
+     * Webhook tự động nhận biến động số dư từ SePay / Casso / App đọc thông báo MoMo trên điện thoại.
+     * Tự động tìm mã đơn DV... trong nội dung chuyển khoản và kích hoạt xuất vé.
+     */
+    public function webhookThanhToan(Request $request)
+    {
+        $payload = $request->all();
+        $text = implode(' ', array_filter([
+            (string) ($payload['ma_don_hang'] ?? ''),
+            (string) ($payload['content'] ?? ''),
+            (string) ($payload['description'] ?? ''),
+            (string) ($payload['noi_dung'] ?? ''),
+            (string) data_get($payload, 'data.0.description', ''),
+        ]));
+
+        if (! preg_match('/(DV[0-9]{6}[A-Z0-9]{6}|DEMO-[A-Z0-9-]+)/i', $text, $m)) {
+            return response()->json(['ok' => false, 'message' => 'Không tìm thấy mã đơn hàng trong nội dung chuyển khoản.'], 422);
+        }
+
+        $maDon = strtoupper($m[1]);
+        $don = DonHang::where('ma_don_hang', $maDon)->first();
+        if (! $don) {
+            return response()->json(['ok' => false, 'message' => 'Đơn hàng không tồn tại.'], 404);
+        }
+
+        if ($don->trang_thai === 'da_thanh_toan') {
+            return response()->json(['ok' => true, 'ma_don_hang' => $don->ma_don_hang, 'trang_thai' => 'da_thanh_toan']);
+        }
+
+        if ($don->trang_thai !== 'cho_thanh_toan') {
+            return response()->json(['ok' => false, 'message' => 'Đơn hàng không còn ở trạng thái chờ thanh toán.'], 422);
+        }
+
+        $soTienNhan = (float) ($payload['transferAmount'] ?? $payload['amount'] ?? $payload['so_tien'] ?? data_get($payload, 'data.0.amount', $don->tong_tien));
+        if ($soTienNhan > 0 && $soTienNhan < (float) $don->tong_tien) {
+            return response()->json(['ok' => false, 'message' => 'Số tiền chuyển khoản chưa đủ tổng tiền đơn hàng.'], 422);
+        }
+
+        $maGd = (string) ($payload['referenceCode'] ?? $payload['tid'] ?? $payload['ma_giao_dich'] ?? data_get($payload, 'data.0.tid', 'AUTO'.now()->format('His')));
+        $this->datVe->thanhToan($don, 'momo', $maGd);
+
+        return response()->json([
+            'ok' => true,
+            'ma_don_hang' => $don->ma_don_hang,
+            'trang_thai' => 'da_thanh_toan',
+        ]);
     }
 
     public function huy(DonHang $donHang)

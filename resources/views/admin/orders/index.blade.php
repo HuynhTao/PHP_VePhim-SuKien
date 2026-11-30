@@ -57,7 +57,15 @@
                     <td><strong>{{ number_format($don->tong_tien, 0, ',', '.') }}đ</strong></td>
                     <td>@include('orders._badge', ['trangThai' => $don->trang_thai])</td>
                     <td>
-                        <a class="btn btn-small btn-outline" href="{{ route('admin.orders.show', $don) }}">Chi tiết</a>
+                        <div class="cell-actions">
+                            <a class="btn btn-small btn-outline" href="{{ route('admin.orders.show', $don) }}">Chi tiết</a>
+                            @if($don->trang_thai === 'cho_thanh_toan')
+                                <form method="POST" action="{{ route('admin.orders.status', $don) }}">
+                                    @csrf @method('PATCH')
+                                    <button name="trang_thai" value="da_thanh_toan" class="btn btn-small">✓ Duyệt TT</button>
+                                </form>
+                            @endif
+                        </div>
                     </td>
                 </tr>
             @empty

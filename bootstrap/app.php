@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['role' => \App\Http\Middleware\EnsureRole::class]);
+        $middleware->validateCsrfTokens(except: ['webhook/thanh-toan']);
         $middleware->redirectGuestsTo(function (\Illuminate\Http\Request $request) {
             if (! $request->expectsJson()) {
                 $request->session()->flash('notice', 'Vui lòng đăng nhập tài khoản để tiếp tục đặt vé.');

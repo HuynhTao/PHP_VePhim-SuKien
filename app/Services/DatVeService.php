@@ -16,11 +16,59 @@ class DatVeService
 {
     public const PHUT_GIU_GHE = 10;
     public const TOI_DA_GHE = 8;
+    public const MOMO_SO_DIEN_THOAI = '0332949002';
+    public const MOMO_NGAN_HANG = 'Ngân hàng TMCP Quân Đội (MBBank)';
+    public const MOMO_MA_NGAN_HANG = 'MBBank';
+    public const MOMO_CHU_TAI_KHOAN = 'HUYNH CONG TAO';
     public const PHUONG_THUC = [
-        'momo' => 'Ví MoMo',
+        'momo' => 'VietQR MBBank / MoMo Napas 247 (0332949002)',
         'vnpay' => 'VNPay QR',
         'the_ngan_hang' => 'Thẻ ATM / Visa / Mastercard',
     ];
+
+    /**
+     * Sinh chuỗi EMVCo VietQR Napas 247 ĐỘNG từ đúng tài khoản MBBank 0332949002 (HUYNH CONG TAO - BIN 970422)
+     * để khi quét bằng App Ngân hàng hoặc App MoMo sẽ TỰ ĐỘNG ĐIỀN số tiền và nội dung mã đơn.
+     */
+    public static function taoVietQrEmvco(int $soTien, string $noiDung): string
+    {
+        // Tag 00 (01) + Tag 01 (12 = Dynamic QR) + Tag 38 (Napas247 VietQR của MBBank BIN 970422 - STK 0332949002) + Tag 53 (704 = VND)
+        $prefix = '00020101021238540010A00000072701240006970422011003329490020208QRIBFTTA5303704';
+
+        // Tag 54: Số tiền thanh toán
+        $tienStr = (string) max(0, $soTien);
+        $tag54 = $soTien > 0
+            ? '54'.str_pad((string) strlen($tienStr), 2, '0', STR_PAD_LEFT).$tienStr
+            : '';
+
+        // Tag 58: Quốc gia VN
+        $tag58 = '5802VN';
+
+        // Tag 62 -> Subtag 08: Nội dung chuyển khoản (Mã đơn hàng DV...)
+        $cleanNoiDung = preg_replace('/[^A-Za-z0-9 -]/', '', $noiDung) ?: 'THANH TOAN VE';
+        $subtag08 = '08'.str_pad((string) strlen($cleanNoiDung), 2, '0', STR_PAD_LEFT).$cleanNoiDung;
+        $tag62 = '62'.str_pad((string) strlen($subtag08), 2, '0', STR_PAD_LEFT).$subtag08;
+
+        $body = $prefix.$tag54.$tag58.$tag62.'6304';
+
+        return $body.self::crc16Ccitt($body);
+    }
+
+    /** Tính mã kiểm tra CRC-16/CCITT-FALSE chuẩn EMVCo (4 ký tự HEX). */
+    public static function crc16Ccitt(string $data): string
+    {
+        $crc = 0xFFFF;
+        $len = strlen($data);
+        for ($i = 0; $i < $len; $i++) {
+            $crc ^= ord($data[$i]) << 8;
+            for ($j = 0; $j < 8; $j++) {
+                $crc = ($crc & 0x8000) ? (($crc << 1) ^ 0x1021) : ($crc << 1);
+                $crc &= 0xFFFF;
+            }
+        }
+
+        return strtoupper(str_pad(dechex($crc), 4, '0', STR_PAD_LEFT));
+    }
 
     /** Nhả các ghế/đơn đã quá hạn giữ (gọi mỗi lần tải sơ đồ ghế). */
     public function nhaGheHetHan(?int $suatId = null): void
@@ -78,9 +126,9 @@ class DatVeService
     }
 
     /** Thanh toán: ghế -> da_ban, tạo ve + thanh_toan, đơn -> da_thanh_toan. */
-    public function thanhToan(DonHang $donHang, string $phuongThuc): DonHang
+    public function thanhToan(DonHang $donHang, string $phuongThuc, ?string $maGiaoDich = null): DonHang
     {
-        $ketQua = DB::transaction(function () use ($donHang, $phuongThuc) {
+        $ketQua = DB::transaction(function () use ($donHang, $phuongThuc, $maGiaoDich) {
             $don = DonHang::whereKey($donHang->id)->lockForUpdate()->firstOrFail();
             if ($don->trang_thai !== 'cho_thanh_toan') {
                 throw ValidationException::withMessages(['don_hang' => 'Đơn hàng không còn ở trạng thái chờ thanh toán.']);
@@ -102,11 +150,19 @@ class DatVeService
             GheTheoSuat::whereIn('id', $ghes->pluck('id'))->update([
                 'trang_thai' => 'da_ban', 'giu_den_luc' => null, 'giu_boi_don_hang_id' => null,
             ]);
+            $maGdThucTe = trim((string) $maGiaoDich) !== ''
+                ? strtoupper(trim((string) $maGiaoDich))
+                : 'MOMO'.now()->format('ymdHis').strtoupper(Str::random(4));
             ThanhToan::create([
                 'don_hang_id' => $don->id, 'nha_cung_cap' => $phuongThuc,
-                'ma_giao_dich' => 'GD'.strtoupper(Str::random(12)), 'so_tien' => $don->tong_tien,
+                'ma_giao_dich' => $maGdThucTe, 'so_tien' => $don->tong_tien,
                 'trang_thai' => 'thanh_cong', 'thanh_toan_luc' => now(),
-                'du_lieu_phan_hoi' => ['mo_phong' => true],
+                'du_lieu_phan_hoi' => [
+                    'tai_khoan_nhan' => self::MOMO_SO_DIEN_THOAI,
+                    'chu_tai_khoan' => self::MOMO_CHU_TAI_KHOAN,
+                    'noi_dung_ck' => $don->ma_don_hang,
+                    'ma_khach_nhap' => trim((string) $maGiaoDich) ?: null,
+                ],
             ]);
             $don->update(['trang_thai' => 'da_thanh_toan', 'het_han_luc' => null]);
 
